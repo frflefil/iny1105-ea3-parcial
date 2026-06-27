@@ -1,112 +1,34 @@
-# INY1105 — EA3: Orquestación de Contenedores con Kubernetes y AWS EKS
+# Evaluación Parcial N°3: Despliegue de Redmine + PostgreSQL en Kubernetes (AWS EKS)
 
-**INY1105 — Infraestructura de Aplicaciones I**  
-DuocUC · Escuela de Informática y Telecomunicaciones · 2026/1
+**Autor:** Francisco Flefil  
+**Asignatura:** INY1105 - Infraestructura de Aplicaciones I (Duoc UC)  
+**Caso:** Consultora PMOTrack
 
----
+## 1. Descripción de la Arquitectura
 
-## Instrucciones
+La solución implementada consiste en una arquitectura de dos capas orquestada en Kubernetes sobre AWS EKS para la consultora PMOTrack. El entorno aísla la capa de persistencia (PostgreSQL) en una red interna utilizando un servicio `ClusterIP`, mientras que la capa de aplicación (Redmine) interactúa con la base de datos y expone su interfaz web hacia los usuarios externos mediante un servicio `NodePort`. Se incorpora además un sistema de almacenamiento persistente (`PersistentVolume` y `PersistentVolumeClaim`) acoplado a un nodo específico para garantizar la integridad de los datos. Para la alta disponibilidad del frontend, se configuró un `HorizontalPodAutoscaler` (HPA) que gestiona elásticamente el número de réplicas en función del consumo de CPU.
 
-### 1. Crea tu propio repositorio desde este template
+## 2. Decisiones Técnicas
 
-1. Haz clic en el botón **"Use this template"** → **"Create a new repository"**
-2. En el campo **Repository name** escribe: `iny1105-ea3-nombre-apellido` (usa tu nombre real)
-3. Selecciona **Private**
-4. Haz clic en **"Create repository"**
+* **Imágenes de Contenedores:** Se utilizaron las imágenes oficiales `postgres:16` y `redmine:5`.
+* **Almacenamiento (Persistencia):** Se implementó un volumen `hostPath` montado en el disco local de uno de los nodos. Para asegurar que PostgreSQL siempre encuentre su volumen, se utilizó la propiedad `nodeName` en el Deployment.
+* **Gestión de Secretos:** Las credenciales de la base de datos se desacoplaron utilizando un objeto `Secret` de tipo Opaque.
+* **Tipos de Service:** PostgreSQL utiliza `ClusterIP` (puerto 5432) por seguridad interna. Redmine utiliza `NodePort` (puerto 30080) para acceso web.
+* **Autoscaling (HPA):** Se habilitó Metrics Server y se configuró un HPA para Redmine (1 a 5 réplicas, umbral CPU 50%), declarando `resources.requests.cpu` en el Deployment.
 
-> **Importante:** El repositorio debe quedar en **tu cuenta personal** de GitHub.  
-> El nombre debe seguir el formato `iny1105-ea3-nombre-apellido` exactamente.
+## 3. Instrucciones de Despliegue
 
----
-
-### 2. Clona tu repositorio
-
-```bash
-git clone https://github.com/tu-usuario/iny1105-ea3-nombre-apellido.git
-cd iny1105-ea3-nombre-apellido
-```
-
----
-
-### 3. Estructura del repositorio
-
-```
-iny1105-ea3-nombre-apellido/
-├── act31/                  ← Act 3.1: Introducción a Kubernetes y AWS EKS
-│   ├── Dockerfile          ← completar: imagen base Prometheus
-│   ├── manifests/
-│   │   ├── deployment.yaml ← completar: secciones TODO
-│   │   └── service.yaml    ← completar: secciones TODO
-│   └── README.md
-├── act32/                  ← Act 3.2: Objetos de Kubernetes
-│   ├── manifests/
-│   │   ├── deployment.yaml
-│   │   ├── service.yaml
-│   │   └── configmap.yaml  ← completar: secciones TODO
-│   └── README.md
-├── act33/                  ← Act 3.3: WordPress + MySQL (almacenamiento, networking y autoscaling)
-│   ├── manifests/          ← PVC (EBS/EFS), Deployments, Services, Ingress (ALB),
-│   │                          HPA y NetworkPolicy
-│   └── README.md
-├── commons/
-│   └── scripts/
-│       ├── setup-cloudshell.sh ← instala kubectl y Terraform en AWS CloudShell
-│       ├── create-cluster.sh   ← crea el cluster EKS
-│       ├── delete-cluster.sh   ← elimina el cluster EKS
-│       └── apply-manifests.sh  ← SOLO act31: aplica todos los manifiestos de una vez
-├── .gitignore
-└── README.md               ← este archivo
-```
-
----
-
-### 4. Flujo de trabajo por actividad
-
-```
-[1] Leer el README.md de la carpeta actXX/
-        ↓
-[2] Completar los archivos marcados con # TODO
-        ↓
-[3] Aplicar los manifiestos con kubectl apply
-        ↓
-[4] Verificar el despliegue con kubectl get pods/svc
-        ↓
-[5] Hacer commit y push con tus cambios
-```
-
----
-
-### 5. Scripts de utilidad
-
-Desde la raíz del repositorio:
-
-```bash
-# Crear el cluster EKS (necesario al inicio de cada clase)
-bash commons/scripts/create-cluster.sh
-
-# Eliminar el cluster EKS (obligatorio al terminar cada clase)
-bash commons/scripts/delete-cluster.sh
-
-# Aplicar todos los manifiestos de UNA actividad (solo act31)
-bash commons/scripts/apply-manifests.sh act31
-```
-
-> **Importante:** El script `apply-manifests.sh` se usa **solo en la Act 3.1**,
-> como introducción. En las actividades 3.2, 3.3 y 3.4 aplicarás los manifiestos
-> **manualmente** con `kubectl apply -f manifests/<archivo>.yaml`, respetando el
-> orden indicado en el README de cada actividad. Así aprendes las dependencias
-> entre objetos de Kubernetes.
-
----
-
-### 6. Subir tu trabajo
-
-```bash
-git add .
-git commit -m "feat: act3X completada - Nombre Apellido"
-git push origin main
-```
-
----
-
-*Docente: Rodrigo Aguilar G. — r.aguilarg@profesor.duoc.cl*
+1. Clonar repositorio y preparar cluster:
+   `bash commons/scripts/setup-cloudshell.sh`
+   `bash commons/scripts/create-cluster.sh`
+   `kubectl create namespace pmotrack`
+2. Desplegar base de datos:
+   `kubectl apply -f manifests/postgres-secret.yaml`
+   `kubectl apply -f manifests/postgres-storage.yaml`
+   `kubectl apply -f manifests/postgres-deployment.yaml`
+3. Desplegar frontend:
+   `kubectl apply -f manifests/redmine-deployment.yaml`
+   `bash commons/scripts/open-nodeport.sh`
+4. Configurar autoscaling:
+   `kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml`
+   `kubectl autoscale deployment redmine -n pmotrack --cpu-percent=50 --min=1 --max=5`
